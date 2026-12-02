@@ -32,6 +32,10 @@ button:active,label.btn:active{transform:translateY(2px);box-shadow:0 1px 0 #c98
 input[type=file]{display:none}
 #name{border:2px solid #f3b67a;border-radius:10px;padding:8px;font-size:15px;width:120px;text-align:center;background:#fff8}
 #tag{position:absolute;bottom:calc(22% + 100px);font-size:13px;background:#fff9;padding:2px 8px;border-radius:8px;white-space:nowrap;transform:translateX(-50%)}
+#pick{display:none;position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:5;background:#fffc;border-radius:999px;padding:6px 10px;font-size:12px;white-space:nowrap;box-shadow:0 2px 8px #0002}
+#pick button{padding:2px 7px;font-size:12px;border-radius:9px;margin-left:6px;box-shadow:0 2px 0 #c98a50}
+#pet.picking{left:calc(50% - 96px)!important;width:192px;height:192px;transition:none}
+#pet.picking canvas{animation:none;transform:none;touch-action:none}
 </style>
 </head>
 <body>
@@ -41,6 +45,7 @@ input[type=file]{display:none}
   <div id="sun"></div>
   <div id="food">🍖</div>
   <div id="tag">小家伙</div>
+  <div id="pick"><span id="picktext">在它脸上点两下，给它点上眼睛</span><button id="repick" type="button">重点</button><button id="nopick" type="button">不点了</button></div>
   <div id="pet" class="idle"><div id="shadow"></div><canvas id="cv" width="32" height="32"></canvas></div>
 </div>
 <div id="bar">
@@ -50,15 +55,18 @@ input[type=file]{display:none}
   <button id="pat">摸摸头</button>
 </div>
 <script>
-const $=s=>document.querySelector(s),room=$('#room'),pet=$('#pet'),cv=$('#cv'),ctx=cv.getContext('2d'),tag=$('#tag');
-const N=32;let x=40,facing=1,state='idle',busy=false,sprite=null;
+const $=s=>document.querySelector(s),room=$('#room'),pet=$('#pet'),cv=$('#cv'),ctx=cv.getContext('2d'),tag=$('#tag'),pick=$('#pick'),picktext=$('#picktext');
+const N=32;let x=40,facing=1,state='idle',busy=false,sprite=null,eyes=null,picking=false,picks=[];
 
-// 照片 -> 像素小家伙：居中裁方、缩到 32x32、从上左右三边认背景（可以有几种颜色）、只留最大一块补洞、减色、描边；怼脸照抠不干净就变圆形
+// 照片 -> 像素小家伙：居中裁方、按面积平均缩到 32x32、从上左右三边认背景（可以有几种颜色）、只留最大一块补洞、取一套小调色板、去孤立杂点、深色描边；怼脸照抠不干净就变圆形
 function pixelate(img,given){
-  const s=Math.min(img.width,img.height),t=document.createElement('canvas');t.width=t.height=N;
+  const s=Math.min(img.width,img.height),B=8,S=N*B,t=document.createElement('canvas');t.width=t.height=S;
   const c=t.getContext('2d');c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
-  c.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,N,N);
-  const d=c.getImageData(0,0,N,N),p=d.data,q=v=>Math.round(v/40)*40,M=N*N;
+  c.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,S,S);
+  // 面积平均：每一格是原图那一整块的平均色，不是随手取一个点
+  const big=c.getImageData(0,0,S,S).data,M=N*N,acc=new Float32Array(M*3),p=new Uint8ClampedArray(M*4);
+  for(let y=0;y<S;y++)for(let x=0;x<S;x++){const k=(y*S+x)*4,i=((y/B|0)*N+(x/B|0))*3;acc[i]+=big[k];acc[i+1]+=big[k+1];acc[i+2]+=big[k+2]}
+  for(let i=0;i<M;i++){p[i*4]=acc[i*3]/B/B;p[i*4+1]=acc[i*3+1]/B/B;p[i*4+2]=acc[i*3+2]/B/B;p[i*4+3]=255}
   // 背景色从上、左、右三条边取（宠物常常贴着下边），聚成几种，背景花一点也认得出
   const seeds=[];for(let i=0;i<N;i++)seeds.push(i,i*N,i*N+N-1);
   let pal=[0,.33,.66,.99].map(f=>{const k=seeds[f*(seeds.length-1)|0]*4;return[p[k],p[k+1],p[k+2]]});
@@ -86,12 +94,37 @@ function pixelate(img,given){
     let edge=0;for(let i=0;i<N;i++)edge+=cl[i]+cl[i*N]+cl[i*N+N-1];
     if(edge>N*3*.45)break;
     if(n>=M*.15&&n<=M*.8){mask=cl;break}}
-  const circle=!mask;
-  for(let i=0;i<M;i++){const k=i*4;p[k]=q(p[k]);p[k+1]=q(p[k+1]);p[k+2]=q(p[k+2]);
-    if(circle){const x=i%N-N/2+.5,y=(i/N|0)-N/2+.5;p[k+3]=x*x+y*y>(N/2-1)**2?0:255}else p[k+3]=mask[i]?255:0}
-  const out=new ImageData(N,N),o=out.data;o.set(p);
-  for(let i=0;i<M;i++){if(p[i*4+3])continue;const x=i%N,y=i/N|0;
-    if([[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>{const X=x+a,Y=y+b;return X>=0&&X<N&&Y>=0&&Y<N&&p[(Y*N+X)*4+3]}))o.set([70,50,40,255],i*4)}
+  const circle=!mask,fg=[];
+  for(let i=0;i<M;i++){const x=i%N-N/2+.5,y=(i/N|0)-N/2+.5;if(circle?x*x+y*y<=(N/2-1)**2:mask[i])fg.push(i)}
+  // 小调色板：前景像素先 median-cut 切成 K 块，再 k-means 收一收，挨得太近的颜色并掉
+  const K=10,cd=(a,b)=>2*(a[0]-b[0])**2+4*(a[1]-b[1])**2+3*(a[2]-b[2])**2,px=fg.map(i=>[p[i*4],p[i*4+1],p[i*4+2]]);
+  let boxes=[px.map((_,j)=>j)];
+  while(boxes.length<K){let bi=-1,bs=0,bc=0;
+    boxes.forEach((b,j)=>{if(b.length<2)return;for(let ch=0;ch<3;ch++){let lo=255,hi=0;for(const v of b){lo=Math.min(lo,px[v][ch]);hi=Math.max(hi,px[v][ch])}const sc=(hi-lo)*Math.sqrt(b.length);if(sc>bs){bs=sc;bi=j;bc=ch}}});
+    if(bi<0)break;const b=boxes[bi].sort((u,v)=>px[u][bc]-px[v][bc]),h=b.length>>1;boxes.splice(bi,1,b.slice(0,h),b.slice(h))}
+  let cols=boxes.map(b=>[0,1,2].map(ch=>b.reduce((a,v)=>a+px[v][ch],0)/b.length)),lab=new Int32Array(px.length);
+  for(let r=0;r<10;r++){const sum=cols.map(()=>[0,0,0,0]);
+    px.forEach((v,j)=>{let b=0;for(let k=1;k<cols.length;k++)if(cd(v,cols[k])<cd(v,cols[b]))b=k;lab[j]=b;sum[b][0]+=v[0];sum[b][1]+=v[1];sum[b][2]+=v[2];sum[b][3]++});
+    cols=sum.filter(a=>a[3]).map(a=>[a[0]/a[3],a[1]/a[3],a[2]/a[3]]);
+    if(r==6)cols=cols.filter((c,j)=>cols.slice(0,j).every(o=>cd(c,o)>300*9))}
+  px.forEach((v,j)=>{let b=0;for(let k=1;k<cols.length;k++)if(cd(v,cols[k])<cd(v,cols[b]))b=k;lab[j]=b});
+  // 颜色稍微提亮提饱和一点，像素画的味道就出来了
+  const lum=c=>.3*c[0]+.59*c[1]+.11*c[2];
+  cols=cols.map(c=>{const l=lum(c);return c.map(v=>Math.max(0,Math.min(255,l+(v-l)*1.2)))});
+  // 去杂点：一个像素周围 8 格里一个同色都没有，就并到邻居里最多的那个颜色；差得特别多的（眼睛、鼻头、高光）留着
+  const L=new Int32Array(M).fill(-1);fg.forEach((i,j)=>L[i]=lab[j]);
+  for(let pass=0;pass<2;pass++){const nl=L.slice();
+    for(const i of fg){const x=i%N,y=i/N|0,cnt={};let same=0;
+      for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){if(!a&&!b)continue;const X=x+a,Y=y+b;if(X<0||Y<0||X>=N||Y>=N)continue;const v=L[Y*N+X];if(v<0)continue;if(v===L[i])same++;else cnt[v]=(cnt[v]||0)+1}
+      if(same)continue;let m=-1;for(const v in cnt)if(m<0||cnt[v]>cnt[m])m=+v;
+      if(m>=0&&cnt[m]>=3&&Math.abs(lum(cols[m])-lum(cols[L[i]]))<70)nl[i]=m}
+    L.set(nl)}
+  const out=new ImageData(N,N),o=out.data;
+  for(const i of fg)o.set([...cols[L[i]].map(Math.round),255],i*4);
+  // 描边用调色板里最深那个颜色再压暗一档
+  const dk=cols.reduce((a,b)=>lum(b)<lum(a)?b:a),line=dk.map(v=>Math.round(v*.55));
+  for(let i=0;i<M;i++){if(L[i]>=0)continue;const x=i%N,y=i/N|0;
+    if([[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>{const X=x+a,Y=y+b;return X>=0&&X<N&&Y>=0&&Y<N&&L[Y*N+X]>=0}))o.set([...line,255],i*4)}
   return out;
 }
 // 有小模型（u2netp，同目录 u2netp.onnx + ort.wasm.min.js）就让它认宠物，白狗贴白地毯也分得开；加载不了就退回上面认颜色的办法
@@ -123,31 +156,72 @@ function defaultCat(){
   const col={o:[70,50,40],y:[240,160,80],k:[40,30,30],p:[240,130,150],w:[255,240,225]},out=new ImageData(N,N);
   m.forEach((r,y)=>[...r].forEach((ch,x)=>{if(col[ch])out.data.set([...col[ch],255],((y+10)*N+x+3)*4)}));return out;
 }
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),darkCache=new WeakMap();
+function darkOf(sp){
+  let d=darkCache.get(sp);if(d)return d;let best=[0,0,0],bl=Infinity;
+  for(let i=0;i<N*N;i++){const k=i*4;if(sp.data[k+3]<255)continue;const l=.3*sp.data[k]+.59*sp.data[k+1]+.11*sp.data[k+2];if(l<bl){bl=l;best=[sp.data[k],sp.data[k+1],sp.data[k+2]]}}
+  darkCache.set(sp,best);return best;
+}
+function furOf(sp,ex,ey){
+  const at=(x,y)=>{if(x<0||y<0||x>=N||y>=N)return null;const k=(y*N+x)*4;return sp.data[k+3]?[sp.data[k],sp.data[k+1],sp.data[k+2]]:null};
+  return at(ex,ey-1)||at(ex+1,ey-1)||at(ex,ey)||at(ex+1,ey)||[0,0,0];
+}
 function draw(blink){
   ctx.clearRect(0,0,N,N);const t=document.createElement('canvas');t.width=t.height=N;t.getContext('2d').putImageData(sprite,0,0);
-  ctx.save();if(facing<0){ctx.translate(N,0);ctx.scale(-1,1)}ctx.drawImage(t,0,0);ctx.restore();
-  if(blink||state==='sleep'){ctx.fillStyle='#0004';ctx.fillRect(0,N*.3,N,N*.12)}
+  ctx.save();if(facing<0){ctx.translate(N,0);ctx.scale(-1,1)}ctx.drawImage(t,0,0);
+  if(eyes&&eyes.length){
+    const dk=darkOf(sprite);
+    for(const [ex,ey] of eyes){
+      if(blink||(state==='sleep'&&!picking)){
+        ctx.fillStyle=`rgb(${furOf(sprite,ex,ey).join(',')})`;ctx.fillRect(ex,ey,2,1);
+        ctx.fillStyle=`rgb(${dk.join(',')})`;ctx.fillRect(ex,ey+1,2,1);
+      }else{
+        ctx.fillStyle=`rgb(${dk.join(',')})`;ctx.fillRect(ex,ey,2,2);
+        ctx.fillStyle='#fff';ctx.fillRect(ex,ey,1,1);
+      }
+    }
+  }
+  ctx.restore();
+  if(!eyes&&(blink||state==='sleep')){ctx.fillStyle='#0004';ctx.fillRect(0,N*.3,N,N*.12)}
 }
+function startPicking(){
+  picking=true;picks=[];eyes=null;busy=true;pet.classList.add('picking');pet.classList.remove('sleep','hop');tag.style.display='none';pick.style.display='block';picktext.textContent='在它脸上点两下，给它点上眼睛';draw();
+}
+function endPicking(){
+  picking=false;pet.classList.remove('picking');pet.classList.remove('idle','walk','sleep');pet.classList.add(state);pick.style.display='none';tag.style.display='';busy=room.classList.contains('night');draw();
+}
+cv.addEventListener('pointerdown',e=>{
+  if(!picking)return;e.preventDefault();e.stopPropagation();
+  const r=cv.getBoundingClientRect();let mx=(e.clientX-r.left)/r.width*N,my=(e.clientY-r.top)/r.height*N;
+  if(facing<0)mx=N-mx;
+  const ex=clamp(Math.round(mx-1),0,N-2),ey=clamp(Math.round(my-1),0,N-2);
+  picks.push([ex,ey]);eyes=picks;picktext.textContent=picks.length===1?'再点一只':'在它脸上点两下，给它点上眼睛';draw();
+  if(picks.length===2){endPicking();localStorage.petEyes=JSON.stringify(eyes);draw(true);setTimeout(()=>{draw();hop();fx('✨')},180)}
+});
+$('#repick').onclick=()=>{picks=[];eyes=null;picktext.textContent='在它脸上点两下，给它点上眼睛';draw()};
+$('#nopick').onclick=()=>{eyes=null;picks=[];localStorage.removeItem('petEyes');endPicking()};
 function fx(txt){const e=document.createElement('div');e.className='fx';e.textContent=txt;e.style.left=(pet.offsetLeft+40+Math.random()*20-10)+'px';e.style.top=(pet.offsetTop-10)+'px';room.appendChild(e);setTimeout(()=>e.remove(),1200)}
 function setState(s){state=s;pet.classList.remove('idle','walk','sleep');pet.classList.add(s);draw()}
 function place(){pet.style.left=x+'%';tag.style.left=`calc(${x}% + 48px)`}
 function walkTo(nx,cb){const old=facing;facing=nx>x?1:-1;if(old!==facing)draw();setState('walk');x=nx;place();setTimeout(()=>{setState('idle');cb&&cb()},2400)}
 function hop(){pet.classList.remove('hop');void pet.offsetWidth;pet.classList.add('hop')}
-pet.onclick=()=>{if(state==='sleep'){setState('idle');fx('❗');return}hop();fx(['💗','✨','♪'][Math.random()*3|0])};
-$('#pat').onclick=()=>{if(state==='sleep')setState('idle');for(let i=0;i<3;i++)setTimeout(()=>fx('💗'),i*200);hop()};
-$('#feed').onclick=()=>{if(busy)return;busy=true;if(state==='sleep')setState('idle');const f=$('#food'),fx2=10+Math.random()*60;f.style.left=fx2+'%';f.style.display='block';
+pet.onclick=()=>{if(picking)return;if(state==='sleep'){setState('idle');fx('❗');return}hop();fx(['💗','✨','♪'][Math.random()*3|0])};
+$('#pat').onclick=()=>{if(picking)return;if(state==='sleep')setState('idle');for(let i=0;i<3;i++)setTimeout(()=>fx('💗'),i*200);hop()};
+$('#feed').onclick=()=>{if(picking)return;if(busy)return;busy=true;if(state==='sleep')setState('idle');const f=$('#food'),fx2=10+Math.random()*60;f.style.left=fx2+'%';f.style.display='block';
   walkTo(Math.max(0,fx2-8),()=>{f.style.display='none';hop();fx('😋');busy=false})};
-$('#sun').onclick=()=>{room.classList.toggle('night');if(room.classList.contains('night')){busy=true;setState('sleep');tick()}else{busy=false;setState('idle')}};
+$('#sun').onclick=()=>{if(picking)return;room.classList.toggle('night');if(room.classList.contains('night')){busy=true;setState('sleep');tick()}else{busy=false;setState('idle')}};
 let zz;function tick(){clearInterval(zz);zz=setInterval(()=>state==='sleep'?fx('💤'):clearInterval(zz),1500)}
 $('#name').oninput=e=>{tag.textContent=e.target.value||'小家伙';localStorage.petName=e.target.value};
-$('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=async()=>{tag.textContent='认一认…';const m=await modelMask(img).catch(()=>null);tag.textContent=$('#name').value||'小家伙';sprite=pixelate(img,m);draw();hop();fx('✨');
-  try{const t=document.createElement('canvas');t.width=t.height=N;t.getContext('2d').putImageData(sprite,0,0);localStorage.petSprite=t.toDataURL()}catch(_){}};img.src=URL.createObjectURL(f)};
+$('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=async()=>{tag.textContent='认一认…';const m=await modelMask(img).catch(()=>null);tag.textContent=$('#name').value||'小家伙';sprite=pixelate(img,m);eyes=null;picks=[];localStorage.removeItem('petEyes');
+  try{const t=document.createElement('canvas');t.width=t.height=N;t.getContext('2d').putImageData(sprite,0,0);localStorage.petSprite=t.toDataURL()}catch(_){}startPicking()};img.src=URL.createObjectURL(f)};
 // 自己溜达、眨眼
 setInterval(()=>{if(state!=='idle'||busy)return;if(Math.random()<.5)walkTo(5+Math.random()*70);else if(Math.random()<.3)hop()},4000);
-setInterval(()=>{if(state==='idle'){draw(true);setTimeout(()=>draw(),150)}},3000);
+setInterval(()=>{if(picking)return;if(state==='idle'){draw(true);setTimeout(()=>draw(),150)}},3000);
 sprite=defaultCat();
 if(localStorage.petName){$('#name').value=localStorage.petName;tag.textContent=localStorage.petName}
-if(localStorage.petSprite){const i=new Image();i.onload=()=>{const t=document.createElement('canvas');t.width=t.height=N;const c=t.getContext('2d');c.drawImage(i,0,0);sprite=c.getImageData(0,0,N,N);draw()};i.src=localStorage.petSprite}
+if(localStorage.petSprite){const i=new Image();i.onload=()=>{const t=document.createElement('canvas');t.width=t.height=N;const c=t.getContext('2d');c.drawImage(i,0,0);sprite=c.getImageData(0,0,N,N);
+  try{const e=JSON.parse(localStorage.petEyes||'null');if(Array.isArray(e)&&e.length===2&&e.every(p=>Array.isArray(p)&&p.length===2&&p.every(v=>Number.isInteger(v)&&v>=0&&v<=N-2)))eyes=e}catch(_){}
+  draw()};i.src=localStorage.petSprite}
 place();draw();
 </script>
 <p style="font-size:12px;opacity:.6;margin:8px 0 16px"><a href="../../" style="color:inherit">← 回花园</a></p>
