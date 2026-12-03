@@ -156,7 +156,7 @@ function defaultCat(){
   const col={o:[70,50,40],y:[240,160,80],k:[40,30,30],p:[240,130,150],w:[255,240,225]},out=new ImageData(N,N);
   m.forEach((r,y)=>[...r].forEach((ch,x)=>{if(col[ch])out.data.set([...col[ch],255],((y+10)*N+x+3)*4)}));return out;
 }
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),darkCache=new WeakMap();
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),darkCache=new WeakMap(),lumOf=c=>.3*c[0]+.59*c[1]+.11*c[2];
 function darkOf(sp){
   let d=darkCache.get(sp);if(d)return d;let best=[0,0,0],bl=Infinity;
   for(let i=0;i<N*N;i++){const k=i*4;if(sp.data[k+3]<255)continue;const l=.3*sp.data[k]+.59*sp.data[k+1]+.11*sp.data[k+2];if(l<bl){bl=l;best=[sp.data[k],sp.data[k+1],sp.data[k+2]]}}
@@ -170,10 +170,25 @@ function draw(blink){
   ctx.clearRect(0,0,N,N);const t=document.createElement('canvas');t.width=t.height=N;t.getContext('2d').putImageData(sprite,0,0);
   ctx.save();if(facing<0){ctx.translate(N,0);ctx.scale(-1,1)}ctx.drawImage(t,0,0);
   if(eyes&&eyes.length){
-    const dk=darkOf(sprite);
-    for(const [ex,ey] of eyes){
-      if(blink||(state==='sleep'&&!picking)){
-        ctx.fillStyle=`rgb(${furOf(sprite,ex,ey).join(',')})`;ctx.fillRect(ex,ey,2,1);
+    const dk=darkOf(sprite),shut=blink||(state==='sleep'&&!picking);
+    const inOther=(x,y,i)=>eyes.some((e,j)=>j!==i&&x>=e[0]&&x<e[0]+2&&y>=e[1]&&y<e[1]+2);
+    const rimOK=(x,y,i)=>x>=0&&y>=0&&x<N&&y<N&&sprite.data[(y*N+x)*4+3]>0&&!inOther(x,y,i);
+    const colAt=(x,y)=>{const k=(y*N+x)*4;return[sprite.data[k],sprite.data[k+1],sprite.data[k+2]]};
+    const ringOf=(ex,ey)=>[[ex,ey-1],[ex+1,ey-1],[ex,ey+2],[ex+1,ey+2],[ex-1,ey],[ex-1,ey+1],[ex+2,ey],[ex+2,ey+1]];
+    const es=eyes.map(([ex,ey],i)=>{
+      const fur=furOf(sprite,ex,ey),ring=ringOf(ex,ey).filter(([x,y])=>rimOK(x,y,i));
+      const ringLum=ring.length?ring.reduce((a,[x,y])=>a+lumOf(colAt(x,y)),0)/ring.length:lumOf(fur);
+      return{ex,ey,i,fur,ring,ringLum,rimOn:ringLum-lumOf(dk)<75};
+    });
+    const any=es.some(e=>e.rimOn);es.forEach(e=>{if(any&&e.ringLum-lumOf(dk)<100)e.rimOn=true});
+    const paintRim=(e,x,y)=>{if(rimOK(x,y,e.i)){const c=colAt(x,y).map(v=>Math.round(v+(255-v)*.5));ctx.fillStyle=`rgb(${c.join(',')})`;ctx.fillRect(x,y,1,1)}};
+    for(const e of es)if(e.rimOn){
+      if(shut)for(const [x,y] of [[e.ex-1,e.ey+1],[e.ex+2,e.ey+1],[e.ex,e.ey+2],[e.ex+1,e.ey+2]])paintRim(e,x,y);
+      else for(const [x,y] of e.ring)paintRim(e,x,y);
+    }
+    for(const {ex,ey,fur} of es){
+      if(shut){
+        ctx.fillStyle=`rgb(${fur.join(',')})`;ctx.fillRect(ex,ey,2,1);
         ctx.fillStyle=`rgb(${dk.join(',')})`;ctx.fillRect(ex,ey+1,2,1);
       }else{
         ctx.fillStyle=`rgb(${dk.join(',')})`;ctx.fillRect(ex,ey,2,2);
