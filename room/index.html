@@ -8,7 +8,7 @@
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#1e1a20;--wall:#2a2329;--wall2:#332a2f;--ink:#efe3d3;--ink2:#b9a898;--me:#c98d5c;--me-ink:#fff6ea;--ta:#3a3036;--line:#4a3d40;--glow:#f2b36a;--mark:#f6c86b}
 html,body{height:100%}
-body{font-family:system-ui,-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg);color:var(--ink);overflow:hidden;-webkit-tap-highlight-color:transparent}
+body{touch-action:manipulation;font-family:system-ui,-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg);color:var(--ink);overflow:hidden;-webkit-tap-highlight-color:transparent}
 #app{position:relative;height:100%;display:grid;grid-template-rows:auto auto 1fr auto;max-width:1280px;margin:0 auto;background:radial-gradient(120% 60% at 30% 0%,var(--wall2),var(--wall) 60%,var(--bg))}
 /* 顶栏 */
 header{display:flex;align-items:center;gap:10px;padding:10px 14px 8px;padding-top:max(10px,env(safe-area-inset-top));position:relative;z-index:3}
@@ -93,10 +93,26 @@ footer{position:relative;z-index:4;display:flex;gap:8px;align-items:center;paddi
 #rec.cancel .panel{background:#4a2e2e}
 #rec.cancel .ring{background:#b9776a}
 /* 小猫 */
-#cat{position:absolute;right:10px;bottom:0;z-index:5;width:64px;height:64px;image-rendering:pixelated;cursor:pointer}
-#zz{position:absolute;right:16px;bottom:58px;z-index:5;font-size:11px;color:#d8c7b2;opacity:0;transition:opacity 1s;pointer-events:none;font-family:monospace}
-.asleep #zz{opacity:.8;animation:zz 3s ease-in-out infinite}
-@keyframes zz{50%{transform:translate(4px,-6px)}}
+#catbox{position:fixed;left:0;top:0;z-index:6;width:64px;height:64px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;will-change:transform}
+#cat{width:100%;height:100%;display:block;image-rendering:pixelated;transform-origin:50% 100%;transition:transform .15s}
+#catbox.held,#catbox.leap{cursor:grabbing}
+#catbox.held #cat{transform-origin:50% 8%;transform:rotate(var(--tilt,0deg)) scale(.86,1.24);animation:mochi .5s ease-in-out infinite alternate}
+#catbox.leap #cat{transform-origin:50% 50%;transform:rotate(var(--tilt,0deg)) scale(.9,1.15)}
+@keyframes mochi{to{transform:rotate(var(--tilt,0deg)) scale(.82,1.3)}}
+#catbox.land #cat{animation:land .42s ease-out}
+@keyframes land{0%{transform:scale(1.28,.72)}45%{transform:scale(.92,1.1)}75%{transform:scale(1.04,.97)}100%{transform:none}}
+#catbox.purr #cat{animation:purr .1s steps(2) infinite}
+@keyframes purr{50%{transform:translate(1px,0)}}
+.zzz{position:absolute;left:28%;top:22%;pointer-events:none;opacity:0;transition:opacity 1s}
+.asleep .zzz{opacity:1}
+.zzz b{position:absolute;font:bold 11px/1 monospace;color:#d8c7b2;opacity:0;animation:zf 3s linear infinite}
+.zzz b:nth-child(2){animation-delay:1s;font-size:9px}.zzz b:nth-child(3){animation-delay:2s;font-size:13px}
+@keyframes zf{0%{transform:translate(0,6px);opacity:0}20%{opacity:.9}100%{transform:translate(-10px,-26px);opacity:0}}
+.heart{position:fixed;z-index:7;image-rendering:pixelated;pointer-events:none;animation:hf 1.3s ease-out forwards}
+@keyframes hf{0%{transform:translate(0,0) scale(.5);opacity:0}15%{opacity:1}100%{transform:translate(var(--dx),-48px) scale(1);opacity:0}}
+.fish{position:fixed;z-index:7;image-rendering:pixelated;pointer-events:none}
+.fish.drop{animation:fd .45s cubic-bezier(.5,0,1,1)}
+@keyframes fd{0%{transform:translateY(-70px) rotate(-35deg);opacity:0}25%{opacity:1}80%{transform:translateY(0) rotate(12deg)}90%{transform:translateY(-6px) rotate(-4deg)}100%{transform:none}}
 /* 熄灯 */
 #dark{position:fixed;inset:0;pointer-events:none;background:#05030a;opacity:0;transition:opacity 4s;z-index:10}
 .night-late #dark{opacity:.5}
@@ -122,8 +138,8 @@ footer{position:relative;z-index:4;display:flex;gap:8px;align-items:center;paddi
   footer{grid-column:2}
   #msgs{padding:16px 40px 110px}
   .m{max-width:60%}
-  #cat{width:96px;height:96px;right:24px}
-  #zz{right:30px;bottom:88px;font-size:13px}
+  #catbox{width:96px;height:96px}
+  .zzz b{font-size:14px}
   #dbg{bottom:90px}
 }
 </style>
@@ -160,8 +176,6 @@ footer{position:relative;z-index:4;display:flex;gap:8px;align-items:center;paddi
 
   <main id="main">
     <div id="msgs"></div>
-    <canvas id="cat" width="32" height="32" title="摸一下"></canvas>
-    <div id="zz">z z</div>
   </main>
 
   <footer id="bar">
@@ -171,6 +185,8 @@ footer{position:relative;z-index:4;display:flex;gap:8px;align-items:center;paddi
   </footer>
 </div>
 
+<div id="catbox" title="摸摸 / 拖着走 / 双击喂鱼干"><canvas id="cat" width="32" height="32"></canvas><div class="zzz"><b>z</b><b>z</b><b>Z</b></div></div>
+<canvas id="fishEat" class="fish" width="12" height="7" hidden></canvas>
 <div id="rec"><div class="panel"><div class="ring"></div><div class="bars" id="bars"></div><div class="tm" id="rtm">0:00</div><div class="hint" id="rhint">松开发送，上滑取消</div></div></div>
 <div id="dark"></div>
 <div id="dbg"><span>时间</span><input type="range" id="slider" min="0" max="1439" step="5"><b id="slv"></b><button id="realt">用真实时间</button><button id="napnow">让猫睡</button></div>
@@ -239,7 +255,7 @@ $('#qx').onclick=e=>{e.preventDefault();q.value='';search();q.focus()};
 const inp=$('#inp'),bar=$('#bar');
 const nowHM=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
 function send(){const x=inp.value.trim();if(!x)return;add({w:'me',x,t:nowHM()},1);inp.value='';bar.classList.remove('typing');if(q.value)search()}
-inp.addEventListener('input',()=>{bar.classList.toggle('typing',!!inp.value);poke('look')});
+inp.addEventListener('input',()=>{bar.classList.toggle('typing',!!inp.value);poke('type')});
 inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();send()}});
 $('#send').onclick=send;
 
@@ -249,7 +265,7 @@ for(let i=0;i<16;i++)bars.append(document.createElement('s'));
 let rt=null,t0=0,y0=0,cancel=false;
 talk.addEventListener('pointerdown',e=>{
   e.preventDefault();talk.setPointerCapture(e.pointerId);talk.classList.add('hold');talk.textContent='松开 结束';
-  rec.classList.add('on');rec.classList.remove('cancel');cancel=false;t0=Date.now();y0=e.clientY;poke('look');
+  rec.classList.add('on');rec.classList.remove('cancel');cancel=false;t0=Date.now();y0=e.clientY;poke('look',talk);
   rt=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);rtm.textContent=`0:${pad(s%60)}`;
     bars.querySelectorAll('s').forEach(b=>b.style.height=(cancel?4:4+Math.random()*24)+'px')},120);
 });
@@ -300,49 +316,64 @@ const dbg=$('#dbg');if(P.has('debug'))dbg.classList.add('on');
 let taps=0,tapT=0;$('#clock').onclick=()=>{const n=Date.now();taps=n-tapT<600?taps+1:1;tapT=n;if(taps>=5){dbg.classList.toggle('on');taps=0}};
 $('#slider').oninput=e=>{override=+e.target.value;applyTime()};
 $('#realt').onclick=()=>{override=null;applyTime()};
-$('#napnow').onclick=()=>{lastAct=0};
 
 /* ---------- 32 格像素小猫 ---------- */
-const cv=$('#cat'),cx=cv.getContext('2d');
-const PAL=[null,'#3a2620','#e9a35b','#f7dcb0','#c97b3d','#e8999a','#2b1d18','#fff7e6'];
-// 1 描边 2 毛 3 浅毛 4 斑纹 5 粉 6 眼 7 高光
-let G;
-const S=(x,y,c)=>{x|=0;y|=0;if(x>=0&&x<32&&y>=0&&y<32)G[y*32+x]=c};
+const catbox=$('#catbox'),cv=$('#cat'),cx=cv.getContext('2d'),fishEat=$('#fishEat'),fx=fishEat.getContext('2d'),main=$('#main');
+const PAL=[null,'#3a2620','#e9a35b','#f7dcb0','#c97b3d','#e8999a','#2b1d18','#fff7e6','#d9a85f','#8f6337'];
+// 1 描边 2 毛 3 浅毛 4 斑纹 5 粉 6 眼 7 高光 8 鱼干 9 鱼干深
+let G,W=32,H=32;
+const S=(x,y,c)=>{x=Math.floor(x);y=Math.floor(y);if(x>=0&&x<W&&y>=0&&y<H)G[y*W+x]=c};
 function ell(cx,cy,rx,ry,c){for(let y=Math.floor(cy-ry);y<=cy+ry;y++)for(let x=Math.floor(cx-rx);x<=cx+rx;x++){const dx=(x+.5-cx)/rx,dy=(y+.5-cy)/ry;if(dx*dx+dy*dy<=1)S(x,y,c)}}
 function tri(a,b,c,col){const[x1,y1]=a,[x2,y2]=b,[x3,y3]=c;const minx=Math.min(x1,x2,x3),maxx=Math.max(x1,x2,x3),miny=Math.min(y1,y2,y3),maxy=Math.max(y1,y2,y3);
   for(let y=Math.floor(miny);y<=maxy;y++)for(let x=Math.floor(minx);x<=maxx;x++){const px=x+.5,py=y+.5;
     const d1=(px-x2)*(y1-y2)-(x1-x2)*(py-y2),d2=(px-x3)*(y2-y3)-(x2-x3)*(py-y3),d3=(px-x1)*(y3-y1)-(x3-x1)*(py-y1);
     if(!((d1<0||d2<0||d3<0)&&(d1>0||d2>0||d3>0)))S(x,y,col)}}
 function tail(pts,c){for(let i=0;i<pts.length-1;i++){const[a,b]=pts[i],[c2,d]=pts[i+1];for(let k=0;k<=6;k++){const f=k/6;ell(a+(c2-a)*f,b+(d-b)*f,1.3,1.3,c)}}}
-function outline(){const o=G.slice();for(let y=0;y<32;y++)for(let x=0;x<32;x++){if(G[y*32+x])continue;
-  if((x>0&&G[y*32+x-1])||(x<31&&G[y*32+x+1])||(y>0&&G[(y-1)*32+x])||(y<31&&G[(y+1)*32+x]))o[y*32+x]=1}G=o}
-function sitting(t,state,blink){
-  G=new Array(1024).fill(0);
-  const up=state==='look'?-1:0,sw=Math.round(Math.sin(t/700)*1.5);
-  tail([[22,28],[26,26],[28,22],[28+sw,18],[27+sw,15]],2);
-  ell(16,23,7,7,2);
-  const hy=12+up;
-  ell(16,hy,8,6.5,2);
-  tri([8.5,hy-1],[9.5,hy-9-(up?1:0)],[14,hy-5],2);tri([23.5,hy-1],[22.5,hy-9-(up?1:0)],[18,hy-5],2);
-  outline();
-  ell(16,24.5,3.5,4.5,3);
-  ell(13,29.3,2.2,1.4,3);ell(19,29.3,2.2,1.4,3);S(13,30,1);S(19,30,1);
-  tri([10,hy-2],[10.3,hy-7],[12.6,hy-4.5],5);tri([22,hy-2],[21.7,hy-7],[19.4,hy-4.5],5);
-  S(15,hy-5,4);S(15,hy-4,4);S(17,hy-5,4);S(17,hy-4,4);S(16,hy-6,4);
-  S(25,15+0,4);S(26,19,4);
-  ell(16,hy+3.2,3.2,1.8,3);
-  S(10,hy+2,5);S(22,hy+2,5);
-  const ex=state==='look'?-1:0,ey=state==='look'?1:0;
-  if(blink){[12,19].forEach(x=>{S(x,hy+1,6);S(x+1,hy+1,6)})}
-  else [12,19].forEach(x=>{for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++)S(x+dx,hy-1+dy,6);S(x+dx2(ex),hy-1+(ey?1:0),7)});
-  S(16,hy+2,5);S(15,hy+3,1);S(17,hy+3,1);
+function outline(){const o=G.slice();for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(G[y*W+x])continue;
+  if((x>0&&G[y*W+x-1])||(x<W-1&&G[y*W+x+1])||(y>0&&G[(y-1)*W+x])||(y<H-1&&G[(y+1)*W+x]))o[y*W+x]=1}G=o}
+const blob=(x,y,rx,ry,c,o=1)=>{ell(x,y,rx+1,ry+1,o);ell(x,y,rx,ry,c)};
+const clear=()=>{W=32;H=32;G=new Array(1024).fill(0)};
+function eyes(kind,hy,g){
+  for(const x0 of [12,19]){
+    const x=x0+g[0],y=hy-1+g[1];
+    if(kind==='closed'){S(x0,hy,6);S(x0+1,hy,6)}
+    else if(kind==='happy'){S(x0-1,hy,6);S(x0,hy-1,6);S(x0+1,hy-1,6);S(x0+2,hy,6)}
+    else if(kind==='half'){S(x0,hy-1,1);S(x0+1,hy-1,1);S(x0,hy,6);S(x0+1,hy,6)}
+    else{S(x,y,6);S(x+1,y,6);S(x,y+1,6);S(x+1,y+1,6);S(x+1,y,7)}
+  }
 }
-const dx2=ex=>ex<0?0:1;
+function mouth(kind,hy){
+  if(kind==='yawn'){ell(16.5,hy+3.8,1.6,1.9,1);ell(16.5,hy+4,.9,1.1,5);S(16,hy+1.5,5);return}
+  S(16,hy+2,5);
+  if(kind==='small'){S(16,hy+3,1);S(16,hy+4,5);return}
+  S(15,hy+3,1);S(17,hy+3,1);
+  if(kind==='open')S(16,hy+4,5);
+}
+function sit(o){
+  clear();
+  const hy=12+(o.hy||0),up=o.ears||0,sw=o.sw||0,low=o.low||0,g=o.g||[0,0];
+  tail([[22,28],[26,26],[28,22],[28+sw,18],[27+sw*1.5,15]],2);
+  ell(16,23+low*.5,7+low*.3,7-low*.5,2);
+  ell(16,hy,8,6.5,2);
+  tri([8.5,hy-1],[9.5,hy-9-up],[14,hy-5],2);tri([23.5,hy-1],[22.5,hy-9-up],[18,hy-5],2);
+  outline();
+  ell(16,24.5+low*.5,3.5,4.5-low*.4,3);
+  if(o.pawL){ell(13,29.3-o.pawL,2.2,1.4,3);S(13,30-o.pawL,4);for(let d=-1;d<=1;d++)S(13+d,31-o.pawL,1);S(13-2,29-o.pawL,4);S(13+2,29-o.pawL,4)}else{ell(13,29.3,2.2,1.4,3);S(13,30,1)}
+  if(o.pawR){ell(19,29.3-o.pawR,2.2,1.4,3);S(19,30-o.pawR,4);for(let d=-1;d<=1;d++)S(19+d,31-o.pawR,1);S(19-2,29-o.pawR,4);S(19+2,29-o.pawR,4)}else{ell(19,29.3,2.2,1.4,3);S(19,30,1)}
+  tri([10,hy-2],[10.3,hy-7-up],[12.6,hy-4.5],5);tri([22,hy-2],[21.7,hy-7-up],[19.4,hy-4.5],5);
+  S(15,hy-5,4);S(15,hy-4,4);S(17,hy-5,4);S(17,hy-4,4);S(16,hy-6,4);
+  S(28,22,4);S(27+sw*1.5,16,4);
+  ell(16,hy+3.2,3.2,1.8,3);
+  S(10,hy+2,5);S(22,hy+2,5);if(o.blush>1){S(11,hy+2,5);S(21,hy+2,5);S(10,hy+3,5);S(22,hy+3,5)}
+  eyes(o.eyes||'open',hy,g);
+  mouth(o.mouth||'',hy);
+  if(o.raise)blob(o.raise[0],o.raise[1],2,1.7,3,4);
+  if(o.tongue)S(o.tongue[0],o.tongue[1],5);
+}
 function loaf(t){
-  G=new Array(1024).fill(0);
-  const br=Math.sin(t/900),ry=5.6+br*.7;
+  clear();
+  const br=Math.sin(t/900),ry=5.6+br*.7,hy=21;
   ell(18,29-ry,10,ry,2);
-  const hy=21+(br>.3?0:0);
   ell(11,hy,7,5.5,2);
   tri([4.5,hy-1],[5,hy-7],[9,hy-4],2);tri([15.5,hy-2],[15.5,hy-8],[12,hy-4.5],2);
   tail([[27,27],[23,29.5],[16,30],[10,29.5]],2);
@@ -355,28 +386,207 @@ function loaf(t){
   S(11,hy+1.6,5);
   ell(9,28.6,2,1,3);ell(13,28.6,2,1,3);
 }
-function paint(){cx.clearRect(0,0,32,32);for(let i=0;i<1024;i++)if(G[i]){cx.fillStyle=PAL[G[i]];cx.fillRect(i%32,i/32|0,1,1)}}
-const IDLE_MS=(+P.get('idle')||25)*1000;
-let lastAct=P.has('nap')?0:Date.now(),lookUntil=0,nextBlink=Date.now()+2500,blinkTill=0;
-function poke(kind){lastAct=Date.now();if(kind==='look')lookUntil=Date.now()+1800}
-['pointerdown','keydown','wheel','touchstart'].forEach(ev=>addEventListener(ev,()=>poke(),{passive:true}));
-setTimeout(()=>msgs.addEventListener('scroll',()=>poke(),{passive:true}),1500);
-inp.addEventListener('focus',()=>poke('look'));q.addEventListener('input',()=>poke('look'));
-cv.onclick=()=>{poke();blinkTill=Date.now()+180};
-const main=$('#main');
-function catLoop(){
-  const n=Date.now();
-  const asleep=n-lastAct>IDLE_MS;
-  main.classList.toggle('asleep',asleep);
-  if(asleep)loaf(n);
-  else{
-    if(n>nextBlink){blinkTill=n+160;nextBlink=n+2500+Math.random()*3500}
-    const st=(n<lookUntil||(document.activeElement===inp&&inp.value))?'look':'idle';
-    sitting(n,st,n<blinkTill);
-  }
-  paint();
+function stretchPose(){
+  clear();
+  tail([[25,15],[27,10],[26,6],[24,4]],2);
+  ell(22,19,5.5,6.5,2);ell(15,24,6.5,4.5,2);ell(25,26,2.2,3.8,2);
+  ell(6,29,3.5,1.5,2);ell(11,29.3,3,1.4,2);
+  ell(10,21,7,5.5,2);
+  tri([3.5,20],[4,13],[8,16.5],2);tri([15.5,19],[15.5,12.5],[11.5,16],2);
+  outline();
+  tri([4.6,18.6],[4.9,15],[6.9,17],5);tri([14.6,18],[14.5,14.5],[12.5,16.5],5);
+  S(9,16,4);S(10,15,4);S(11,16,4);S(20,13,4);S(23,13,4);S(22,12,4);
+  ell(10,23.6,3,1.6,3);
+  S(6,21,6);S(7,21,6);S(12,21,6);S(13,21,6);
+  ell(10.5,24.6,1,1.1,1);S(10,24.6,5);
+  ell(4.5,29.3,1.6,.9,3);ell(9.5,29.5,1.6,.9,3);ell(25,29.3,1.4,.9,3);
 }
-setInterval(catLoop,120);catLoop();
+function heldPose(g){
+  clear();
+  tail([[20,25],[22,28],[23,31]],2);
+  ell(16,19,5.5,9.5,2);ell(13,28.3,2,2,2);ell(19,28.3,2,2,2);
+  ell(9.5,13,2.2,1.6,2);ell(22.5,13,2.2,1.6,2);
+  ell(16,8.5,7.5,6,2);
+  tri([9,7.5],[9.5,1.5],[13.5,3.5],2);tri([23,7.5],[22.5,1.5],[18.5,3.5],2);
+  outline();
+  ell(16,20,3,6,3);
+  ell(8.5,13,1.2,1,3);ell(23.5,13,1.2,1,3);ell(13,29.4,1.3,1,3);ell(19,29.4,1.3,1,3);
+  tri([10,6.5],[10.3,3],[12.3,4.3],5);tri([22,6.5],[21.7,3],[19.7,4.3],5);
+  S(15,4,4);S(16,3,4);S(17,4,4);
+  ell(16,11.5,3,1.6,3);
+  eyes('open',9,g);
+  S(16,10.5,5);S(16,11.5,1);S(16,12.5,5);
+  S(10,10,5);S(22,10,5);
+}
+function fishGrid(){W=12;H=7;G=new Array(84).fill(0);ell(5,3.5,4,2,8);tri([8,3.5],[11.6,.6],[11.6,6.4],8);outline();S(2,3,1);S(5,2,9);S(6,2,9);S(5,4,3);S(6,4,3);S(10,3,9);const r=G;W=32;H=32;return r}
+const FISH=fishGrid();
+function paintGrid(ctx,g,w,h){ctx.clearRect(0,0,w,h);for(let i=0;i<w*h;i++)if(g[i]){ctx.fillStyle=PAL[g[i]];ctx.fillRect(i%w,i/w|0,1,1)}}
+function drawFish(ctx,stage){paintGrid(ctx,FISH,12,7);if(stage)ctx.clearRect(0,0,[0,4,7,12][stage]||12,7)}
+const HEART=(()=>{const c=document.createElement('canvas');c.width=7;c.height=6;const g=c.getContext('2d');
+  ['.11.11.','1221111','1211111','.11111.','..111..','...1...'].forEach((r,y)=>[...r].forEach((ch,x)=>{if(ch!=='.'){g.fillStyle=ch==='2'?'#ffd6dc':'#e8737f';g.fillRect(x,y,1,1)}}));return c.toDataURL()})();
+
+function drawPose(name,n,g,p){
+  const ph=ms=>Math.floor(n/ms)%2,sw=Math.round(Math.sin(n/700)*1.5);
+  switch(name){
+    case 'sleep':return loaf(n);
+    case 'stretch':return p<.65?stretchPose():sit({eyes:'closed',sw});
+    case 'held':return heldPose(g);
+    case 'yawn':return sit({hy:-1,ears:p>.3&&p<.85?-1:0,eyes:'closed',mouth:p<.2||p>.85?'small':'yawn',sw});
+    case 'happy':return sit({eyes:'happy',blush:2,sw:Math.round(Math.sin(n/250)*2)});
+    case 'knead':{const s=ph(220);return sit({eyes:'half',pawL:s?2:0,pawR:s?0:2,hy:s?0:1,sw})}
+    case 'crouch':return sit({low:2,hy:2,ears:-1,g,sw:Math.round(Math.sin(n/80)*2)});
+    case 'eat':return sit({hy:2,eyes:'closed',mouth:ph(200)?'open':'',sw});
+    case 'land':return sit({low:1,hy:1,g,sw});
+    case 'lick':{const s=ph(260);return sit({hy:1,eyes:'closed',raise:[13.5,17.5],tongue:s?[16,16]:null,sw})}
+    case 'wash':{const s=ph(330);return sit({hy:1,eyes:'closed',raise:[11,s?11:14],sw})}
+    case 'swish':return sit({g,sw:Math.round(Math.sin(n/170)*2.5)});
+    case 'look':return sit({hy:-1,ears:1,g,sw});
+    case 'blink':return sit({eyes:'closed',g,sw});
+    default:return sit({g,sw});
+  }
+}
+
+/* 状态 */
+const IDLE_MS=(+P.get('idle')||40)*1000,force=P.get('cat');
+let lastAct=Date.now(),sleeping=P.has('nap'),act=null,idle={k:'sit',until:0},nextBlink=0,blinkTill=0;
+let dragging=false,leaping=false,lastType=0,lookUntil=0,lookEl=null,ptr=null,ptrT=0,fishEl=null,eatStage=-1,purrT=0,lastPaint='';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const isLate=()=>document.body.classList.contains('night-late');
+function play(name,dur,then){act={name,t0:Date.now(),dur,then}}
+function wake(){if(sleeping){sleeping=false;play('stretch',1500)}}
+function poke(kind,el){
+  const n=Date.now();lastAct=n;
+  if(kind==='type'){lastType=n;wake()}
+  else if(kind==='look'){lookUntil=n+1800;lookEl=el||null;wake()}
+  else if(kind==='wake')wake();
+}
+addEventListener('pointerdown',e=>{ptr={x:e.clientX,y:e.clientY};ptrT=Date.now();poke('wake')});
+addEventListener('keydown',()=>poke('wake'));
+addEventListener('pointermove',e=>{ptr={x:e.clientX,y:e.clientY};ptrT=lastAct=Date.now()},{passive:true});
+addEventListener('wheel',()=>lastAct=Date.now(),{passive:true});
+setTimeout(()=>msgs.addEventListener('scroll',()=>lastAct=Date.now(),{passive:true}),1500);
+q.addEventListener('input',()=>poke('look',q));
+$('#napnow').onclick=e=>{e.stopPropagation();setTimeout(()=>{sleeping=false;play('yawn',1600,()=>{sleeping=true})},50)};
+
+/* 位置：拖到哪待在哪 */
+const POS_KEY='room_cat_pos';
+let pos={x:0,y:0},saved=null;
+try{saved=JSON.parse(localStorage.getItem(POS_KEY))}catch(e){}
+const size=()=>catbox.offsetWidth;
+function defaultPos(){const m=main.getBoundingClientRect(),f=bar.getBoundingClientRect(),s=size();return{x:m.right-s-(innerWidth>=860?24:10),y:f.top-s}}
+function setPos(x,y,save){const s=size();x=clamp(x,0,innerWidth-s);y=clamp(y,0,innerHeight-s);pos={x,y};catbox.style.transform=`translate(${x}px,${y}px)`;
+  if(save){saved={x:x/innerWidth,y:y/innerHeight};try{localStorage.setItem(POS_KEY,JSON.stringify(saved))}catch(e){}}}
+function placeCat(){if(saved)setPos(saved.x*innerWidth,saved.y*innerHeight);else{const d=defaultPos();setPos(d.x,d.y)}}
+placeCat();addEventListener('resize',placeCat);
+function bump(cls,ms){catbox.classList.remove(cls);void catbox.offsetWidth;catbox.classList.add(cls);setTimeout(()=>catbox.classList.remove(cls),ms)}
+
+/* 摸 */
+function hearts(k){const s=size(),sc=Math.max(3,s/32);for(let i=0;i<k;i++)setTimeout(()=>{const h=new Image();h.src=HEART;h.className='heart';
+  h.style.width=7*sc+'px';h.style.height=6*sc+'px';h.style.left=pos.x+s*(.3+Math.random()*.35)+'px';h.style.top=pos.y+s*.1+'px';
+  h.style.setProperty('--dx',(Math.random()*28-14)+'px');document.body.append(h);setTimeout(()=>h.remove(),1400)},i*320)}
+function pet(){play('happy',1800);catbox.classList.add('purr');clearTimeout(purrT);purrT=setTimeout(()=>catbox.classList.remove('purr'),1800);hearts(3)}
+
+/* 拖：麻薯 */
+let pd=null,lastCatTap=0,tiltT=0;
+catbox.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();catbox.setPointerCapture(e.pointerId);
+  ptr={x:e.clientX,y:e.clientY};ptrT=lastAct=Date.now();pd={x:e.clientX,y:e.clientY,ox:e.clientX-pos.x,oy:e.clientY-pos.y,lx:e.clientX}});
+catbox.addEventListener('pointermove',e=>{if(!pd||leaping)return;
+  if(!dragging&&Math.hypot(e.clientX-pd.x,e.clientY-pd.y)>6){dragging=true;sleeping=false;act=null;catbox.classList.add('held');catbox.classList.remove('purr')}
+  if(!dragging)return;
+  setPos(e.clientX-pd.ox,e.clientY-pd.oy);
+  catbox.style.setProperty('--tilt',clamp((e.clientX-pd.lx)*1.6,-16,16)+'deg');pd.lx=e.clientX;tiltT=Date.now()});
+function release(){if(!pd)return;pd=null;
+  if(dragging){dragging=false;catbox.classList.remove('held');catbox.style.setProperty('--tilt','0deg');setPos(pos.x,pos.y,true);bump('land',420);play('land',420);return}
+  const n=Date.now();
+  if(n-lastCatTap<320){lastCatTap=0;dropFishNear();return}
+  lastCatTap=n;
+  if(leaping||(act&&(act.name==='crouch'||act.name==='eat')))return;
+  if(sleeping)wake();else pet();
+}
+catbox.addEventListener('pointerup',release);catbox.addEventListener('pointercancel',release);
+catbox.addEventListener('contextmenu',e=>e.preventDefault());
+
+/* 双击：掉小鱼干，扑过去吃 */
+let lastRoomTap={t:0,x:0,y:0};
+addEventListener('pointerup',e=>{
+  if(e.target.closest('input,button,#catbox,#dbg,footer,header,#rec,.voice'))return;
+  const n=Date.now();
+  if(n-lastRoomTap.t<320&&Math.hypot(e.clientX-lastRoomTap.x,e.clientY-lastRoomTap.y)<30){lastRoomTap.t=0;dropFish(e.clientX,e.clientY)}
+  else lastRoomTap={t:n,x:e.clientX,y:e.clientY};
+});
+function dropFishNear(){const s=size(),left=pos.x>innerWidth/2;dropFish(pos.x+s/2+(left?-1:1)*s*1.2,pos.y+s*.9)}
+function dropFish(x,y){
+  if(fishEl||leaping||dragging)return;
+  getSelection&&getSelection().removeAllRanges();
+  const s=size(),sc=s/32;
+  x=clamp(x,s/2,innerWidth-s/2);y=clamp(y,s*.95,innerHeight-s*.08);
+  sleeping=false;act=null;lastAct=Date.now();
+  const el=document.createElement('canvas');el.width=12;el.height=7;drawFish(el.getContext('2d'),0);
+  el.className='fish drop';el.style.width=12*sc+'px';el.style.height=7*sc+'px';el.style.left=x-6*sc+'px';el.style.top=y-3.5*sc+'px';
+  document.body.append(el);fishEl=el;
+  const target={x,y};
+  setTimeout(()=>play('crouch',520,()=>leapTo(target)),420);
+}
+function fishGaze(){if(!fishEl)return[0,0];const r=fishEl.getBoundingClientRect();return dirTo(r.left+r.width/2,r.top+r.height/2)}
+function leapTo(f){
+  const s=size(),tx=clamp(f.x-s/2,0,innerWidth-s),ty=clamp(f.y-s*.9,0,innerHeight-s),x0=pos.x,y0=pos.y,d=Math.hypot(tx-x0,ty-y0);
+  const done=()=>{leaping=false;catbox.classList.remove('leap');setPos(tx,ty,true);bump('land',420);if(fishEl){fishEl.remove();fishEl=null}startEat()};
+  if(d<8)return done();
+  const dur=clamp(d*1.1,320,900),arc=Math.min(90,d*.35+20),t0=performance.now();
+  leaping=true;catbox.classList.add('leap');catbox.style.setProperty('--tilt',clamp((tx-x0)/6,-14,14)+'deg');
+  (function step(){const p=Math.min(1,(performance.now()-t0)/dur);setPos(x0+(tx-x0)*p,y0+(ty-y0)*p-Math.sin(p*Math.PI)*arc);p<1?requestAnimationFrame(step):done()})();
+}
+function startEat(){const s=size(),sc=s/32;fishEat.style.width=12*sc+'px';fishEat.style.height=7*sc+'px';
+  fishEat.style.left=pos.x+s/2-6*sc+'px';fishEat.style.top=pos.y+s*.87-3.5*sc+'px';fishEat.hidden=false;eatStage=-1;
+  play('eat',1900,()=>{fishEat.hidden=true;pet()})}
+
+/* 眼睛跟着看 */
+function dirTo(tx,ty){const s=size(),hx=pos.x+s/2,hy=pos.y+s*.38,dx=tx-hx,dy=ty-hy,d=Math.hypot(dx,dy);
+  if(d<s*.35)return[0,0];return[clamp(Math.round(dx/d*1.4),-1,1),clamp(Math.round(dy/d*1.4),-1,1)]}
+function gaze(n){
+  let el=null;
+  if(n<lookUntil&&lookEl)el=lookEl;else if(document.activeElement===inp)el=inp;
+  if(el){const r=el.getBoundingClientRect();return dirTo(r.left+r.width/2,r.top+r.height/2)}
+  if(ptr&&n-ptrT<6000)return dirTo(ptr.x,ptr.y);
+  return[0,0];
+}
+
+/* 每帧 */
+function tick(){
+  if(document.hidden)return;
+  const n=Date.now();
+  if(act&&n-act.t0>=act.dur){const th=act.then;act=null;th&&th()}
+  const typing=document.activeElement===inp&&n-lastType<3000;
+  if(!force&&!sleeping&&!act&&!dragging&&!leaping&&!fishEl&&!typing&&n-lastAct>(isLate()?8000:IDLE_MS))play('yawn',1600,()=>{sleeping=true});
+  if(dragging&&n-tiltT>120)catbox.style.setProperty('--tilt','0deg');
+  let name='sit',p=0;
+  if(force){name=force;p=(n%2000)/2000}
+  else if(dragging||leaping)name='held';
+  else if(act){name=act.name;p=(n-act.t0)/act.dur}
+  else if(sleeping)name='sleep';
+  else if(document.activeElement===inp&&n-lastType<1500)name='knead';
+  else if(n<lookUntil)name='look';
+  else{
+    if(n>idle.until){const r=Math.random();idle.k=r<.55?'sit':r<.7?'swish':r<.85?'lick':'wash';idle.until=n+(idle.k==='sit'?4000+Math.random()*5000:2200+Math.random()*1200)}
+    name=idle.k;
+    if(name==='sit'){if(n>nextBlink){blinkTill=n+160;nextBlink=n+2500+Math.random()*3500}if(n<blinkTill)name='blink'}
+  }
+  catbox.classList.toggle('asleep',name==='sleep');
+  drawPose(name,n,name==='crouch'?fishGaze():gaze(n),p);
+  const key=G.join('');if(key!==lastPaint){lastPaint=key;paintGrid(cx,G,32,32)}
+  if(name==='eat'){const st=Math.min(3,Math.floor(p*4));if(st!==eatStage){eatStage=st;drawFish(fx,st)}}
+}
+if(force==='happy'){pet();setInterval(pet,1700)}
+if(force==='held')catbox.classList.add('held');
+if(force==='knead'){inp.value='在打字…';bar.classList.add('typing');inp.focus()}
+if(P.has('sheet')){
+  const box=document.createElement('div');box.style.cssText='position:fixed;inset:0;z-index:99;background:#1e1a20;display:flex;flex-wrap:wrap;gap:8px;padding:8px;align-content:flex-start';
+  ['sit','blink','swish','look','lick','wash','yawn','sleep','stretch','happy','knead','held','crouch','eat','land'].forEach(nm=>[100,350].forEach(t=>{
+    const c=document.createElement('canvas');c.width=c.height=32;c.style.cssText='width:96px;height:96px;image-rendering:pixelated;background:#2a2329';c.title=nm;
+    drawPose(nm,t,nm==='look'?[-1,1]:[0,0],nm==='stretch'?.3:.5);paintGrid(c.getContext('2d'),G,32,32);box.append(c)}));
+  document.body.append(box);
+}
+setInterval(tick,100);tick();
 </script>
 </body>
 </html>
