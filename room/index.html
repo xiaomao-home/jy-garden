@@ -491,12 +491,12 @@ let pd=null,lastCatTap=0,tiltT=0;
 catbox.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();catbox.setPointerCapture(e.pointerId);
   ptr={x:e.clientX,y:e.clientY};ptrT=lastAct=Date.now();pd={x:e.clientX,y:e.clientY,ox:e.clientX-pos.x,oy:e.clientY-pos.y,lx:e.clientX}});
 catbox.addEventListener('pointermove',e=>{if(!pd||leaping)return;
-  if(!dragging&&Math.hypot(e.clientX-pd.x,e.clientY-pd.y)>6){dragging=true;sleeping=false;act=null;catbox.classList.add('held');catbox.classList.remove('purr')}
+  if(!dragging&&Math.hypot(e.clientX-pd.x,e.clientY-pd.y)>6){dragging=true;sleeping=false;act=null;fishEat.hidden=true;catbox.classList.add('held');catbox.classList.remove('purr')}
   if(!dragging)return;
   setPos(e.clientX-pd.ox,e.clientY-pd.oy);
   catbox.style.setProperty('--tilt',clamp((e.clientX-pd.lx)*1.6,-16,16)+'deg');pd.lx=e.clientX;tiltT=Date.now()});
 function release(){if(!pd)return;pd=null;
-  if(dragging){dragging=false;catbox.classList.remove('held');catbox.style.setProperty('--tilt','0deg');setPos(pos.x,pos.y,true);bump('land',420);play('land',420);return}
+  if(dragging){dragging=false;catbox.classList.remove('held');catbox.style.setProperty('--tilt','0deg');setPos(pos.x,pos.y,true);bump('land',420);play('land',420);if(fishEl)setTimeout(chaseFish,450);return}
   const n=Date.now();
   if(n-lastCatTap<320){lastCatTap=0;dropFishNear();return}
   lastCatTap=n;
@@ -524,9 +524,12 @@ function dropFish(x,y){
   const el=document.createElement('canvas');el.width=12;el.height=7;drawFish(el.getContext('2d'),0);
   el.className='fish drop';el.style.width=12*sc+'px';el.style.height=7*sc+'px';el.style.left=x-6*sc+'px';el.style.top=y-3.5*sc+'px';
   document.body.append(el);fishEl=el;
-  const target={x,y};
-  setTimeout(()=>play('crouch',520,()=>leapTo(target)),420);
+  fishTarget={x,y};
+  setTimeout(chaseFish,420);
 }
+let fishTarget=null;
+function chaseFish(){if(fishEl&&!dragging&&!leaping)play('crouch',520,()=>{if(fishEl&&!dragging)leapTo(fishTarget)})}
+setInterval(()=>{if(fishEl&&!leaping&&!dragging&&!(act&&act.name==='crouch'))chaseFish()},1500);
 function fishGaze(){if(!fishEl)return[0,0];const r=fishEl.getBoundingClientRect();return dirTo(r.left+r.width/2,r.top+r.height/2)}
 function leapTo(f){
   const s=size(),tx=clamp(f.x-s/2,0,innerWidth-s),ty=clamp(f.y-s*.9,0,innerHeight-s),x0=pos.x,y0=pos.y,d=Math.hypot(tx-x0,ty-y0);
