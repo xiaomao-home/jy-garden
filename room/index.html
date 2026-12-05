@@ -103,6 +103,9 @@ footer{position:relative;z-index:4;display:flex;gap:8px;align-items:center;paddi
 #catbox.land #cat{animation:land .42s ease-out}
 @keyframes land{0%{transform:scale(1.28,.72)}45%{transform:scale(.92,1.1)}75%{transform:scale(1.04,.97)}100%{transform:none}}
 #catbox.purr #cat{animation:purr .1s steps(2) infinite}
+#catbox.puff #cat{animation:puff .52s ease-out}
+@keyframes puff{0%{transform:none}35%{transform:scale(1.1,.9)}70%{transform:scale(.97,1.03)}100%{transform:none}}
+.heart.bubble{animation-duration:1.7s}
 @keyframes purr{50%{transform:translate(1px,0)}}
 .zzz{position:absolute;left:28%;top:22%;pointer-events:none;opacity:0;transition:opacity 1s}
 .asleep .zzz{opacity:1}
@@ -190,7 +193,7 @@ footer{position:relative;z-index:4;display:flex;gap:8px;align-items:center;paddi
 <canvas id="fishEat" class="fish" width="12" height="7" hidden></canvas>
 <div id="rec"><div class="panel"><div class="ring"></div><div class="bars" id="bars"></div><div class="tm" id="rtm">0:00</div><div class="hint" id="rhint">松开发送，上滑取消</div></div></div>
 <div id="dark"></div>
-<div id="dbg"><span>时间</span><input type="range" id="slider" min="0" max="1439" step="5"><b id="slv"></b><button id="realt">用真实时间</button><button id="napnow">让猫睡</button></div>
+<div id="dbg"><span>时间</span><input type="range" id="slider" min="0" max="1439" step="5"><b id="slv"></b><button id="realt">用真实时间</button><button id="napnow">让猫睡</button><span>胖度</span><select id="fatSel"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option></select><button id="fatFeed">喂一条</button><button id="fatReset">重置胖度</button><b id="fatv"></b></div>
 
 <script>
 const $=s=>document.querySelector(s);
@@ -322,6 +325,17 @@ $('#realt').onclick=()=>{override=null;applyTime()};
 const catbox=$('#catbox'),cv=$('#cat'),cx=cv.getContext('2d'),fishEat=$('#fishEat'),fx=fishEat.getContext('2d'),main=$('#main');
 const PAL=[null,'#3a2620','#e9a35b','#f7dcb0','#c97b3d','#e8999a','#2b1d18','#fff7e6','#d9a85f','#8f6337'];
 // 1 描边 2 毛 3 浅毛 4 斑纹 5 粉 6 眼 7 高光 8 鱼干 9 鱼干深
+/* 胖度：吃满 0/3/7/12/20 条切档，12 小时没喂掉一档 */
+const FAT_KEY='room_cat_fat',FAT_TH=[0,3,7,12,20],SLIM_MS=12*3600e3;
+let fatData={n:0,t:0};try{fatData=Object.assign(fatData,JSON.parse(localStorage.getItem(FAT_KEY))||{})}catch(e){}
+const tierOf=n=>FAT_TH.filter(v=>n>=v).length-1;
+let FAT=tierOf(fatData.n);
+function saveFat(){FAT=tierOf(fatData.n);try{localStorage.setItem(FAT_KEY,JSON.stringify(fatData))}catch(e){}fatLabel()}
+function setFatTier(k){fatData={n:FAT_TH[Math.max(0,Math.min(4,k))],t:Date.now()};saveFat()}
+function slimCheck(){const k=Math.floor((Date.now()-fatData.t)/SLIM_MS);if(fatData.n>0&&k>0){fatData.n=FAT_TH[Math.max(0,tierOf(fatData.n)-k)];fatData.t+=k*SLIM_MS;saveFat()}}
+function fatLabel(){const v=document.getElementById('fatv'),sel=document.getElementById('fatSel');if(v)v.textContent=fatData.n+'条/'+FAT+'档';if(sel)sel.value=FAT}
+if(P.has('fat'))setFatTier(+P.get('fat'));
+slimCheck();setInterval(slimCheck,60000);
 let G,W=32,H=32;
 const S=(x,y,c)=>{x=Math.floor(x);y=Math.floor(y);if(x>=0&&x<W&&y>=0&&y<H)G[y*W+x]=c};
 function ell(cx,cy,rx,ry,c){for(let y=Math.floor(cy-ry);y<=cy+ry;y++)for(let x=Math.floor(cx-rx);x<=cx+rx;x++){const dx=(x+.5-cx)/rx,dy=(y+.5-cy)/ry;if(dx*dx+dy*dy<=1)S(x,y,c)}}
@@ -329,7 +343,7 @@ function tri(a,b,c,col){const[x1,y1]=a,[x2,y2]=b,[x3,y3]=c;const minx=Math.min(x
   for(let y=Math.floor(miny);y<=maxy;y++)for(let x=Math.floor(minx);x<=maxx;x++){const px=x+.5,py=y+.5;
     const d1=(px-x2)*(y1-y2)-(x1-x2)*(py-y2),d2=(px-x3)*(y2-y3)-(x2-x3)*(py-y3),d3=(px-x1)*(y3-y1)-(x3-x1)*(py-y1);
     if(!((d1<0||d2<0||d3<0)&&(d1>0||d2>0||d3>0)))S(x,y,col)}}
-function tail(pts,c){for(let i=0;i<pts.length-1;i++){const[a,b]=pts[i],[c2,d]=pts[i+1];for(let k=0;k<=6;k++){const f=k/6;ell(a+(c2-a)*f,b+(d-b)*f,1.3,1.3,c)}}}
+function tail(pts,c,r=1.3){for(let i=0;i<pts.length-1;i++){const[a,b]=pts[i],[c2,d]=pts[i+1];for(let k=0;k<=6;k++){const f=k/6;ell(a+(c2-a)*f,b+(d-b)*f,r,r,c)}}}
 function outline(){const o=G.slice();for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(G[y*W+x])continue;
   if((x>0&&G[y*W+x-1])||(x<W-1&&G[y*W+x+1])||(y>0&&G[(y-1)*W+x])||(y<H-1&&G[(y+1)*W+x]))o[y*W+x]=1}G=o}
 const blob=(x,y,rx,ry,c,o=1)=>{ell(x,y,rx+1,ry+1,o);ell(x,y,rx,ry,c)};
@@ -352,18 +366,20 @@ function mouth(kind,hy){
 }
 function sit(o){
   clear();
-  const hy=12+(o.hy||0),up=o.ears||0,sw=o.sw||0,low=o.low||0,g=o.g||[0,0];
-  tail([[22,28],[26,26],[28,22],[28+sw,18],[27+sw*1.5,15]],2);
-  ell(16,23+low*.5,7+low*.3,7-low*.5,2);
-  ell(16,hy,8,6.5,2);
+  const hy=12+(o.hy||0),up=o.ears||0,sw=o.sw||0,low=o.low||0,g=o.g||[0,0],f=FAT;
+  const brx=7+low*.3+f*1.5,bry=7-low*.5+f*.6,pL=13-f*.8,pR=19+f*.8;
+  if(f<2)tail([[22+f*1.5,28],[26+f*1.5,26],[28+f,22],[28+sw+f,18],[27+sw*1.5+f,15]],2);
+  ell(16,30-bry,brx,bry,2);
+  ell(16,hy,8+f*.3,6.5,2);
   tri([8.5,hy-1],[9.5,hy-9-up],[14,hy-5],2);tri([23.5,hy-1],[22.5,hy-9-up],[18,hy-5],2);
   outline();
-  ell(16,24.5+low*.5,3.5,4.5-low*.4,3);
-  if(o.pawL){ell(13,29.3-o.pawL,2.2,1.4,3);S(13,30-o.pawL,4);for(let d=-1;d<=1;d++)S(13+d,31-o.pawL,1);S(13-2,29-o.pawL,4);S(13+2,29-o.pawL,4)}else{ell(13,29.3,2.2,1.4,3);S(13,30,1)}
-  if(o.pawR){ell(19,29.3-o.pawR,2.2,1.4,3);S(19,30-o.pawR,4);for(let d=-1;d<=1;d++)S(19+d,31-o.pawR,1);S(19-2,29-o.pawR,4);S(19+2,29-o.pawR,4)}else{ell(19,29.3,2.2,1.4,3);S(19,30,1)}
+  {const by=4.5-low*.4+f*.7;ell(16,29-by,3.5+f*1.3,by,3)}
+  if(f>=2){const tp=[[16+brx-1,26.5],[16+brx-3.5,29.3],[22,30],[17,30],[14.5+sw*.5,28.6]];tail(tp,1,2.2);tail(tp,2,1.2);S(16+brx-3,29,4);S(20,29.5,4);S(17,29.6,4)}
+  if(o.pawL){ell(pL,29.3-o.pawL,2.2,1.4,3);S(pL,30-o.pawL,4);for(let d=-1;d<=1;d++)S(pL+d,31-o.pawL,1);S(pL-2,29-o.pawL,4);S(pL+2,29-o.pawL,4)}else{ell(pL,29.3,2.2,1.4,3);S(pL,30,1)}
+  if(o.pawR){ell(pR,29.3-o.pawR,2.2,1.4,3);S(pR,30-o.pawR,4);for(let d=-1;d<=1;d++)S(pR+d,31-o.pawR,1);S(pR-2,29-o.pawR,4);S(pR+2,29-o.pawR,4)}else{ell(pR,29.3,2.2,1.4,3);S(pR,30,1)}
   tri([10,hy-2],[10.3,hy-7-up],[12.6,hy-4.5],5);tri([22,hy-2],[21.7,hy-7-up],[19.4,hy-4.5],5);
   S(15,hy-5,4);S(15,hy-4,4);S(17,hy-5,4);S(17,hy-4,4);S(16,hy-6,4);
-  S(28,22,4);S(27+sw*1.5,16,4);
+  if(f<2){S(28+f,22,4);S(27+sw*1.5+f,16,4)}
   ell(16,hy+3.2,3.2,1.8,3);
   S(10,hy+2,5);S(22,hy+2,5);if(o.blush>1){S(11,hy+2,5);S(21,hy+2,5);S(10,hy+3,5);S(22,hy+3,5)}
   eyes(o.eyes||'open',hy,g);
@@ -373,8 +389,8 @@ function sit(o){
 }
 function loaf(t){
   clear();
-  const br=Math.sin(t/900),ry=5.6+br*.7,hy=21;
-  ell(18,29-ry,10,ry,2);
+  const br=Math.sin(t/900),ry=5.6+FAT*.45+br*.7,hy=21;
+  ell(18-FAT*.3,29-ry,10+FAT*.8,ry,2);
   ell(11,hy,7,5.5,2);
   tri([4.5,hy-1],[5,hy-7],[9,hy-4],2);tri([15.5,hy-2],[15.5,hy-8],[12,hy-4.5],2);
   tail([[27,27],[23,29.5],[16,30],[10,29.5]],2);
@@ -390,7 +406,7 @@ function loaf(t){
 function stretchPose(){
   clear();
   tail([[25,15],[27,10],[26,6],[24,4]],2);
-  ell(22,19,5.5,6.5,2);ell(15,24,6.5,4.5,2);ell(25,26,2.2,3.8,2);
+  ell(22,19,5.5+FAT*.4,6.5+FAT*.3,2);ell(15,24,6.5+FAT*.5,4.5+FAT*.4,2);ell(25,26,2.2,3.8,2);
   ell(6,29,3.5,1.5,2);ell(11,29.3,3,1.4,2);
   ell(10,21,7,5.5,2);
   tri([3.5,20],[4,13],[8,16.5],2);tri([15.5,19],[15.5,12.5],[11.5,16],2);
@@ -405,13 +421,14 @@ function stretchPose(){
 function heldPose(g){
   clear();
   tail([[20,25],[22,28],[23,31]],2);
-  ell(16,19,5.5,9.5,2);ell(13,28.3,2,2,2);ell(19,28.3,2,2,2);
-  ell(9.5,13,2.2,1.6,2);ell(22.5,13,2.2,1.6,2);
+  const f=FAT;
+  ell(16,19,5.5+f*1.1,9.5,2);ell(13-f*.6,28.3,2,2,2);ell(19+f*.6,28.3,2,2,2);
+  ell(9.5-f,13,2.2,1.6,2);ell(22.5+f,13,2.2,1.6,2);
   ell(16,8.5,7.5,6,2);
   tri([9,7.5],[9.5,1.5],[13.5,3.5],2);tri([23,7.5],[22.5,1.5],[18.5,3.5],2);
   outline();
-  ell(16,20,3,6,3);
-  ell(8.5,13,1.2,1,3);ell(23.5,13,1.2,1,3);ell(13,29.4,1.3,1,3);ell(19,29.4,1.3,1,3);
+  ell(16,20,3+f*.8,6,3);
+  ell(8.5-f,13,1.2,1,3);ell(23.5+f,13,1.2,1,3);ell(13-f*.6,29.4,1.3,1,3);ell(19+f*.6,29.4,1.3,1,3);
   tri([10,6.5],[10.3,3],[12.3,4.3],5);tri([22,6.5],[21.7,3],[19.7,4.3],5);
   S(15,4,4);S(16,3,4);S(17,4,4);
   ell(16,11.5,3,1.6,3);
@@ -438,6 +455,7 @@ function drawPose(name,n,g,p){
     case 'crouch':return sit({low:2,hy:2,ears:-1,g,sw:Math.round(Math.sin(n/80)*2)});
     case 'eat':return sit({hy:2,eyes:'closed',mouth:ph(200)?'open':'',sw});
     case 'land':return sit({low:1,hy:1,g,sw});
+    case 'burp':return sit({hy:-1,eyes:'closed',mouth:p>.15&&p<.6?'small':'',blush:2,sw});
     case 'lick':{const s=ph(260);return sit({hy:1,eyes:'closed',raise:[13.5,17.5],tongue:s?[16,16]:null,sw})}
     case 'wash':{const s=ph(330);return sit({hy:1,eyes:'closed',raise:[11,s?11:14],sw})}
     case 'swish':return sit({g,sw:Math.round(Math.sin(n/170)*2.5)});
@@ -529,20 +547,26 @@ function dropFish(x,y){
   setTimeout(chaseFish,420);
 }
 let fishTarget=null;
-function chaseFish(){if(fishEl&&!dragging&&!leaping)play('crouch',520,()=>{if(fishEl&&!dragging)leapTo(fishTarget)})}
+function chaseFish(){if(fishEl&&!dragging&&!leaping)play('crouch',520+FAT*120,()=>{if(fishEl&&!dragging)leapTo(fishTarget)})}
 setInterval(()=>{if(fishEl&&!leaping&&!dragging&&!(act&&act.name==='crouch'))chaseFish()},1500);
 function fishGaze(){if(!fishEl)return[0,0];const r=fishEl.getBoundingClientRect();return dirTo(r.left+r.width/2,r.top+r.height/2)}
 function leapTo(f){
   const s=size(),tx=clamp(f.x-s/2,0,innerWidth-s),ty=clamp(f.y-s*.9,0,innerHeight-s),x0=pos.x,y0=pos.y,d=Math.hypot(tx-x0,ty-y0);
   const done=()=>{leaping=false;catbox.classList.remove('leap');setPos(tx,ty,true);bump('land',420);if(fishEl){fishEl.remove();fishEl=null}startEat()};
   if(d<8)return done();
-  const dur=clamp(d*1.1,320,900),arc=Math.min(90,d*.35+20),t0=performance.now();
+  const dur=clamp(d*1.1,320,900)*(1+FAT*.12),arc=Math.min(90,d*.35+20)*(1-FAT*.1),t0=performance.now();
   leaping=true;catbox.classList.add('leap');catbox.style.setProperty('--tilt',clamp((tx-x0)/6,-14,14)+'deg');
   (function step(){const p=Math.min(1,(performance.now()-t0)/dur);setPos(x0+(tx-x0)*p,y0+(ty-y0)*p-Math.sin(p*Math.PI)*arc);p<1?requestAnimationFrame(step):done()})();
 }
 function startEat(){const s=size(),sc=s/32;fishEat.style.width=12*sc+'px';fishEat.style.height=7*sc+'px';
   fishEat.style.left=pos.x+s/2-6*sc+'px';fishEat.style.top=pos.y+s*.87-3.5*sc+'px';fishEat.hidden=false;eatStage=-1;
-  play('eat',1900,()=>{fishEat.hidden=true;pet()})}
+  play('eat',1900,()=>{fishEat.hidden=true;feed()})}
+const BUBBLE=(()=>{const c=document.createElement('canvas');c.width=7;c.height=7;const g=c.getContext('2d');
+  ['..111..','.13331.','1322331','1323331','1333331','.13331.','..111..'].forEach((r,y)=>[...r].forEach((ch,x)=>{if(ch!=='.'){g.fillStyle=ch==='2'?'#ffffff':ch==='3'?'#bfe0f466':'#e6f5ff';g.fillRect(x,y,1,1)}}));return c.toDataURL()})();
+function burpFx(){const s=size(),sc=Math.max(3,s/32);[0,260].forEach((d,i)=>setTimeout(()=>{const b=new Image();b.src=BUBBLE;b.className='heart bubble';
+  const w=(i?5:7)*sc;b.style.width=b.style.height=w+'px';b.style.left=pos.x+s*.5+(i?s*.12:0)+'px';b.style.top=pos.y+s*.3+'px';b.style.setProperty('--dx',(i?10:-6)+'px');
+  document.body.append(b);setTimeout(()=>b.remove(),1700)},d));bump('puff',520)}
+function feed(){const old=FAT;fatData.n++;fatData.t=Date.now();saveFat();if(FAT>old){play('burp',900,pet);burpFx()}else pet()}
 
 /* 眼睛跟着看 */
 function dirTo(tx,ty){const s=size(),hx=pos.x+s/2,hy=pos.y+s*.38,dx=tx-hx,dy=ty-hy,d=Math.hypot(dx,dy);
@@ -561,7 +585,7 @@ function tick(){
   const n=Date.now();
   if(act&&n-act.t0>=act.dur){const th=act.then;act=null;th&&th()}
   const typing=document.activeElement===inp&&n-lastType<3000;
-  if(!force&&!sleeping&&!act&&!dragging&&!leaping&&!fishEl&&!typing&&n-lastAct>(isLate()?8000:IDLE_MS))play('yawn',1600,()=>{sleeping=true});
+  if(!force&&!sleeping&&!act&&!dragging&&!leaping&&!fishEl&&!typing&&n-lastAct>(isLate()?8000:IDLE_MS*(1-FAT*.12)))play('yawn',1600,()=>{sleeping=true});
   if(dragging&&n-tiltT>120)catbox.style.setProperty('--tilt','0deg');
   let name='sit',p=0;
   if(force){name=force;p=(n%2000)/2000}
@@ -590,6 +614,10 @@ if(P.has('sheet')){
     drawPose(nm,t,nm==='look'?[-1,1]:[0,0],nm==='stretch'?.3:.5);paintGrid(c.getContext('2d'),G,32,32);box.append(c)}));
   document.body.append(box);
 }
+$('#fatSel').onchange=e=>setFatTier(+e.target.value);
+$('#fatReset').onclick=()=>{fatData={n:0,t:0};saveFat()};
+$('#fatFeed').onclick=()=>{if(!dragging&&!leaping)feed()};
+fatLabel();
 setInterval(tick,100);tick();
 </script>
 </body>
