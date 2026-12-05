@@ -22,6 +22,17 @@ header{display:flex;align-items:center;gap:10px;padding:10px 14px 8px;padding-to
 /* 进门 */
 #hello{position:absolute;left:50%;top:10px;transform:translate(-50%,-140%);background:#3b2f31ee;border:1px solid #5a4747;color:var(--ink);font-size:14px;padding:8px 16px;border-radius:999px;box-shadow:0 6px 20px #0006;z-index:20;transition:transform .9s cubic-bezier(.2,.8,.2,1),opacity .9s;opacity:0;white-space:nowrap}
 #hello.in{transform:translate(-50%,0);opacity:1}
+#gate{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:#171217cc;backdrop-filter:blur(5px);padding:22px}
+#gate.on{display:flex}
+#gate .card{width:min(330px,100%);padding:24px 20px 18px;border-radius:22px;background:#34282d;border:1px solid #554247;box-shadow:0 14px 50px #000b;text-align:center}
+#gate b{display:block;font-size:18px;font-weight:600;margin-bottom:6px}
+#gate p{font-size:13px;color:var(--ink2);margin-bottom:14px}
+#gate input{width:100%;background:#00000040;border:1px solid var(--line);border-radius:16px;padding:11px 14px;color:var(--ink);font:inherit;font-size:16px;outline:0;text-align:center}
+#gate input:focus{border-color:#7a6255}
+#gate button{width:100%;margin-top:10px;border:0;border-radius:16px;padding:11px 14px;background:var(--me);color:var(--me-ink);font:inherit;font-size:15px;cursor:pointer}
+#gate .err{min-height:18px;margin-top:8px;font-size:12px;color:#e7a396}
+.m.failed .b{opacity:.48}
+.m .retry{font-size:11px;color:#caa48e;margin:3px 6px 0;cursor:pointer}
 /* 墙和窗 */
 .wall{display:flex;align-items:flex-end;justify-content:center;gap:18px;padding:4px 16px 10px;position:relative}
 .win-wrap{position:relative;display:flex;flex-direction:column;align-items:center}
@@ -189,6 +200,7 @@ footer{position:relative;z-index:4;display:flex;gap:8px;align-items:center;paddi
   </footer>
 </div>
 
+<div id="gate"><div class="card"><b>小屋门口</b><p>输口令进门</p><input id="pass" type="password" autocomplete="current-password" enterkeyhint="go" placeholder="口令"><button id="enter" type="button">进门</button><div class="err" id="gerr"></div></div></div>
 <div id="catbox" title="摸摸 / 拖着走 / 双击喂鱼干"><canvas id="cat" width="32" height="32"></canvas><div class="zzz"><b>z</b><b>z</b><b>Z</b></div></div>
 <canvas id="fishEat" class="fish" width="12" height="7" hidden></canvas>
 <div id="rec"><div class="panel"><div class="ring"></div><div class="bars" id="bars"></div><div class="tm" id="rtm">0:00</div><div class="hint" id="rhint">松开发送，上滑取消</div></div></div>
@@ -199,6 +211,7 @@ footer{position:relative;z-index:4;display:flex;gap:8px;align-items:center;paddi
 const $=s=>document.querySelector(s);
 const P=new URLSearchParams(location.search);
 const pad=n=>String(n).padStart(2,'0');
+const ONLINE=(location.protocol==='http:'||location.protocol==='https:')&&!location.pathname.startsWith('/jy-garden/');
 
 /* ---------- 假消息（占位） ---------- */
 const FAKE=[
@@ -230,8 +243,9 @@ function add(m,scroll){
   const t=document.createElement('div');t.className='t';t.textContent=m.t;
   e.append(b,t);msgs.append(e);
   if(scroll)msgs.scrollTop=msgs.scrollHeight;
+  return e;
 }
-FAKE.forEach(m=>add(m));
+if(!ONLINE)FAKE.forEach(m=>add(m));
 const toBottom=()=>msgs.scrollTo({top:msgs.scrollHeight,behavior:'instant'});requestAnimationFrame(toBottom);addEventListener('load',toBottom);
 
 /* ---------- 搜原话 ---------- */
@@ -258,7 +272,108 @@ $('#qx').onclick=e=>{e.preventDefault();q.value='';search();q.focus()};
 /* ---------- 发消息（只在本页） ---------- */
 const inp=$('#inp'),bar=$('#bar');
 const nowHM=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
-function send(){const x=inp.value.trim();if(!x)return;add({w:'me',x,t:nowHM()},1);inp.value='';bar.classList.remove('typing');if(q.value)search()}
+/* ---------- 在线聊天 ---------- */
+const gate=$('#gate'),passBox=$('#pass'),enterBtn=$('#enter'),gerr=$('#gerr');
+let auth=ONLINE?(localStorage.getItem('room_pass')||''):'',lastId=-1,curDay='',lastHerTs=0,polling=false,backoff=3000,initialLoad=true;
+const knownIds=new Set(),pending=[];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function dayLabel(ts){const d=new Date(ts),n=new Date(),a=new Date(n.getFullYear(),n.getMonth(),n.getDate()),b=new Date(d.getFullYear(),d.getMonth(),d.getDate()),diff=Math.round((a-b)/86400000);return diff===0?'今天':diff===1?'昨天':(d.getMonth()+1)+'月'+d.getDate()+'日'}
+function hm(ts){const d=new Date(ts);return pad(d.getHours())+':'+pad(d.getMinutes())}
+function showGate(msg){gate.classList.add('on');gerr.textContent=msg||'';setTimeout(()=>passBox.focus(),80)}
+function authFail(msg){auth='';try{localStorage.removeItem('room_pass')}catch(e){}showGate(msg||'口令不对，再试一次')}
+function renderReal(m,scroll=true){
+  if(knownIds.has(m.id))return false;
+  const pi=pending.findIndex(r=>!r.confirmed&&r.text===m.text&&m.who==='her');
+  if(pi>=0){const r=pending.splice(pi,1)[0];r.confirmed=true;knownIds.add(m.id);return false}
+  knownIds.add(m.id);
+  const dl=dayLabel(m.ts);if(dl!==curDay){curDay=dl;add({d:dl})}
+  add({w:m.who==='jy'?'ta':'me',x:m.text,t:hm(m.ts)},scroll);
+  if(m.who==='her')lastHerTs=m.ts;
+  if(q.value)search();
+  return true;
+}
+function updateHello(){
+  if(!ONLINE)return;
+  const dt=Date.now()-lastHerTs;
+  if(!lastHerTs||dt<3600000){hello.classList.remove('in');return}
+  hello.textContent='你 '+Math.floor(dt/3600000)+' 小时没来了';
+  hello.classList.add('in');clearTimeout(updateHello.t);updateHello.t=setTimeout(()=>hello.classList.remove('in'),4000);
+}
+async function api(path,opt={}){
+  opt.headers=Object.assign({},opt.headers,{Authorization:'Bearer '+auth});
+  const r=await fetch(path,opt);
+  if(r.status===401){authFail();throw new Error('401')}
+  if(!r.ok)throw new Error('http '+r.status);
+  return r.json();
+}
+async function bootOnline(){
+  try{
+    const d=await api('/poll?since=-1&wait=0');
+    initialLoad=true;
+    d.msgs.forEach((m,i)=>renderReal(m,i===d.msgs.length-1));
+    lastId=d.last;initialLoad=false;updateHello();
+    msgs.scrollTop=msgs.scrollHeight;
+    pollLoop();
+  }catch(e){
+    if(auth){gerr.textContent='连不上小屋，点进门重试';showGate('连不上小屋，点进门重试')}
+  }
+}
+async function pollLoop(){
+  if(polling||!auth)return;polling=true;
+  while(auth){
+    try{
+      const d=await api('/poll?since='+lastId+'&wait=25');
+      let gotJy=false;
+      d.msgs.forEach(m=>{const wasKnown=knownIds.has(m.id);if(renderReal(m)&&m.who==='jy'&&!initialLoad)gotJy=true});
+      lastId=d.last;backoff=3000;
+      if(gotJy){poke('wake');pet()}
+      updateHello();
+    }catch(e){
+      if(!auth)break;
+      await sleep(backoff);backoff=Math.min(30000,backoff*2);
+    }
+  }
+  polling=false;
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ONLINE&&auth){updateHello();pollLoop()}});
+async function tryEnter(){
+  const v=passBox.value.trim();if(!v)return;
+  enterBtn.disabled=true;gerr.textContent='开门中…';
+  try{
+    const r=await fetch('/api/me',{headers:{Authorization:'Bearer '+v}});
+    if(r.status===401){gerr.textContent='口令不对，再试一次';passBox.select();return}
+    if(!r.ok)throw new Error('bad');
+    auth=v;try{localStorage.setItem('room_pass',v)}catch(e){}
+    gate.classList.remove('on');passBox.value='';msgs.innerHTML='';knownIds.clear();lastId=-1;curDay='';lastHerTs=0;
+    bootOnline();
+  }catch(e){gerr.textContent='连不上小屋，再试一次'}
+  finally{enterBtn.disabled=false}
+}
+enterBtn.onclick=tryEnter;
+passBox.addEventListener('keydown',e=>{if(e.key==='Enter')tryEnter()});
+if(ONLINE){
+  if(auth)bootOnline();else showGate();
+}
+function markFailed(rec){
+  rec.el.classList.add('failed');
+  if(!rec.retry){
+    rec.retry=document.createElement('div');rec.retry.className='retry';rec.retry.textContent='没送出去，点一下重试';rec.el.append(rec.retry);
+    rec.retry.onclick=()=>{rec.el.classList.remove('failed');rec.retry.remove();rec.retry=null;postSay(rec)};
+  }
+}
+async function postSay(rec){
+  try{
+    const d=await api('/say',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:rec.text})});
+    knownIds.add(d.id);rec.confirmed=true;
+    const i=pending.indexOf(rec);if(i>=0)pending.splice(i,1);
+  }catch(e){if(!rec.confirmed)markFailed(rec)}
+}
+function send(){
+  const x=inp.value.trim();if(!x)return;
+  const el=add({w:'me',x,t:nowHM()},1);
+  inp.value='';bar.classList.remove('typing');if(q.value)search();
+  if(ONLINE){const rec={text:x,el,confirmed:false,retry:null};pending.push(rec);postSay(rec)}
+}
 inp.addEventListener('input',()=>{bar.classList.toggle('typing',!!inp.value);poke('type')});
 inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();send()}});
 $('#send').onclick=send;
@@ -281,8 +396,10 @@ talk.addEventListener('contextmenu',e=>e.preventDefault());
 
 /* ---------- 进门 ---------- */
 const hello=$('#hello');
+if(!ONLINE){
 setTimeout(()=>hello.classList.add('in'),300);
 setTimeout(()=>hello.classList.remove('in'),4300);
+}
 
 /* ---------- 时间和窗 ---------- */
 let override=null;
