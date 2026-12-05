@@ -94,6 +94,7 @@ footer{position:relative;z-index:4;display:flex;gap:8px;align-items:center;paddi
 #rec.cancel .ring{background:#b9776a}
 /* 小猫 */
 #catbox{position:fixed;left:0;top:0;z-index:6;width:64px;height:64px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;will-change:transform}
+@media (pointer:coarse){#catbox{width:96px;height:96px}}
 #cat{width:100%;height:100%;display:block;image-rendering:pixelated;transform-origin:50% 100%;transition:transform .15s}
 #catbox.held,#catbox.leap{cursor:grabbing}
 #catbox.held #cat{transform-origin:50% 8%;transform:rotate(var(--tilt,0deg)) scale(.86,1.24);animation:mochi .5s ease-in-out infinite alternate}
